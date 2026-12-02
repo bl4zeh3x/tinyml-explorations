@@ -1,4 +1,4 @@
-"""Tests for model.py — DS1/DS2 train/test evaluation, per-class reporting, C export."""
+"""Tests for model.py - DS1/DS2 train/test evaluation, per-class reporting, C export."""
 
 import sys
 from pathlib import Path
@@ -67,9 +67,7 @@ def test_train_and_test_support_reported_separately(trained_results):
 
 
 def test_per_class_breakdown_present_and_complete(trained_results):
-    """Regression guard for the exact observability gap found in review:
-    per-class precision/recall/F1 must be present for every class, not
-    just the aggregate accuracy/macro-F1 numbers."""
+    """Per-class precision, recall and F1 must be present for every class."""
     _, results, _ = trained_results
     ref = results["reference"]
     assert "per_class" in ref
@@ -85,7 +83,7 @@ def test_thin_class_correctly_excluded_from_reliable_f1(tmp_path):
 
     Every class's training count is explicitly controlled here (rather than
     derived from a random split of a shared fixture) specifically so this
-    test is deterministic — an earlier version of this test used a random
+    test is deterministic - an earlier version of this test used a random
     50/50 split, which by chance also pushed an unintended class below the
     threshold, causing a flaky failure that had nothing to do with a real bug.
     """
@@ -123,7 +121,7 @@ def test_thin_class_correctly_excluded_from_reliable_f1(tmp_path):
 
     ref = results["reference"]
     assert ref["train_support"].get("Unclassifiable (Q)", 0) == 5
-    assert ref["train_support"].get("Normal (N)", 0) == 80  # explicit, not left to chance
+    assert ref["train_support"].get("Normal (N)", 0) == 80  # fixed training count
 
     summary = json.loads((tmp_path / "results" / "summary.json").read_text())
     excluded = summary["_metadata"]["thin_classes_excluded_from_reliable_f1"]

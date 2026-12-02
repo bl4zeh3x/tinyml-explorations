@@ -9,7 +9,7 @@ Synthetic beats are used for CI rather than real MIT-BIH data because:
 
 Synthetic RR-interval features are generated alongside beats with plausible
 physiological values (sinus rhythm ~0.6-1.0s intervals). Exact realism
-doesn't matter for these fixtures — they exist to validate pipeline
+doesn't matter for these fixtures - they exist to validate pipeline
 plumbing (shapes, dtypes, no NaN), not to validate RR features' real-world
 predictive value, which only a run against actual MIT-BIH data can show.
 """
@@ -66,7 +66,7 @@ def _make_dataset(rng, n_per_class):
 
 @pytest.fixture(scope="session")
 def synthetic_beats_labels():
-    """Single pooled dataset (beats, labels, rr_features) — for testing
+    """Single pooled dataset (beats, labels, rr_features) - for testing
     feature extraction in isolation, where train/test distinction is
     irrelevant."""
     rng = np.random.default_rng(42)

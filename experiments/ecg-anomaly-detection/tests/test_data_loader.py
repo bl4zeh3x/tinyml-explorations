@@ -1,5 +1,5 @@
 """
-Tests for data_loader.py — pure-logic invariants that don't require
+Tests for data_loader.py - pure-logic invariants that don't require
 network access. These guard the properties that make the inter-patient
 protocol valid in the first place.
 """
@@ -7,14 +7,14 @@ protocol valid in the first place.
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).parent.parent))
 import data_loader as dl
 
 
 def test_ds1_ds2_no_patient_overlap():
-    """The entire point of an inter-patient split: zero shared patients
-    between train and test. If this ever fails, every accuracy number
-    in this project is silently invalid."""
+    """Training and test records must be patient-disjoint."""
     overlap = set(dl.DS1_RECORDS) & set(dl.DS2_RECORDS)
     assert overlap == set(), f"DS1/DS2 share patients: {overlap}"
 
@@ -41,7 +41,7 @@ def test_no_duplicate_records_within_a_set():
 def test_aami_mapping_covers_all_known_mitbih_symbols():
     """Every MIT-BIH beat annotation symbol that should map to an AAMI
     class must be present. Missing a symbol silently drops real beats
-    without any error — this test catches that class of bug."""
+    without any error - this test catches that class of bug."""
     expected_symbols = {
         "N", "L", "R", "e", "j",       # → N
         "A", "a", "J", "S",            # → S
@@ -80,7 +80,7 @@ def test_class_distribution_helper():
 # not catch a swapped pre_rr/post_rr or an off-by-one in the local window.
 
 def test_rr_features_first_and_last_beat_are_none():
-    """The first and last beat in a record have no defined pre/post RR —
+    """The first and last beat in a record have no defined pre/post RR -
     they must be explicitly None, not zero or some fallback value, so the
     caller drops them rather than training on fabricated timing."""
     peaks = [0, 360, 720, 1440, 1800]
@@ -110,7 +110,7 @@ def test_rr_features_hand_computed_values():
 
 def test_rr_local_mean_window_truncates_correctly():
     """The rolling local-RR mean must use only the last RR_LOCAL_WINDOW
-    (5) pre-RR values, not an unbounded running average — otherwise a
+    (5) pre-RR values, not an unbounded running average - otherwise a
     patient's rhythm from minute 1 of a 30-minute recording would still
     be influencing the 'local' average at minute 29."""
     import numpy as np
@@ -119,7 +119,7 @@ def test_rr_local_mean_window_truncates_correctly():
     result = dl._compute_rr_features(peaks, fs=360)
 
     # By i=7 (8th beat, 0-indexed), 6 pre_rr values have been seen: [1,1,1,1,1,1]
-    # all equal to 1.0s — local_mean should be exactly 1.0, NOT diluted by
+    # all equal to 1.0s - local_mean should be exactly 1.0, NOT diluted by
     # anything before a 5-beat window even though more history exists.
     assert result[7] is not None
     np.testing.assert_allclose(result[7][3], 1.0, rtol=1e-5)
@@ -136,3 +136,13 @@ def test_rr_ratio_no_division_by_zero():
     for r in result:
         if r is not None:
             assert np.isfinite(r).all()
+
+
+def test_record_download_failure_aborts_loading(monkeypatch):
+    def fail_to_download(*args, **kwargs):
+        raise OSError("network unavailable")
+
+    monkeypatch.setattr(dl.wfdb, "rdrecord", fail_to_download)
+
+    with pytest.raises(RuntimeError, match="Failed to load required MIT-BIH record 101"):
+        dl._load_records(["101"], dl.WINDOW)

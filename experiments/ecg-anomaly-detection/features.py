@@ -1,26 +1,8 @@
-"""
-ECG beat feature extraction.
+"""Extract 24 features from annotated ECG beat windows and RR intervals.
 
-24 features per beat, in four families:
-
-  Amplitude   : R, Q, S peak values; peak-to-peak range; inter-peak ratios   (8)
-  Statistical : mean, std, energy, skewness, kurtosis, zero-crossing rate    (6)
-  Frequency   : FFT band powers (0-5, 5-15, 15-40, 40-100 Hz),
-                dominant frequency, spectral centroid                       (6)
-  Timing (RR) : pre-RR, post-RR, RR ratio, local rolling RR mean             (4)
-
-Design rationale
------------------
-The first 20 features are computed from a single isolated 1-second waveform
-window — the same computation an MCU would run from a single buffered beat.
-The 4 RR-interval features come from a different physical signal: the
-timestamps of consecutive R-peaks, supplied by data_loader.py from a single
-record's chronological beat sequence. They are included because raw
-morphology alone frequently cannot distinguish Supraventricular (S) beats
-from Normal beats — what defines an S beat is often its PREMATURITY, a
-timing fact rather than a shape fact. See README.md for the literature
-basis. On an MCU, these come for free from the same R-peak detector that
-already produces the window-extraction trigger.
+The first 20 features describe the waveform. Four additional features
+describe the timing between consecutive annotated R-peaks. RR values are
+calculated per record and reset at record boundaries.
 """
 
 import numpy as np
@@ -54,9 +36,9 @@ def extract_beat_features(
 
     Parameters
     ----------
-    beats       : ndarray, shape (n, 2*window)  — z-score normalised beat windows
-    labels      : ndarray, shape (n,)             — integer AAMI class labels
-    rr_features : ndarray, shape (n, 4)           — [pre_rr, post_rr, ratio, local_mean]
+    beats       : ndarray, shape (n, 2*window)  - z-score normalised beat windows
+    labels      : ndarray, shape (n,)             - integer AAMI class labels
+    rr_features : ndarray, shape (n, 4)           - [pre_rr, post_rr, ratio, local_mean]
                   per beat, from data_loader.py. Must be row-aligned with `beats`.
 
     Returns
@@ -68,7 +50,7 @@ def extract_beat_features(
     if len(beats) != len(rr_features):
         raise ValueError(
             f"beats ({len(beats)}) and rr_features ({len(rr_features)}) "
-            f"must be row-aligned — they describe the same beats."
+            f"must be row-aligned; they describe the same beats."
         )
 
     morphology = np.array([_single_beat(b) for b in beats], dtype=np.float32)
@@ -82,7 +64,7 @@ def extract_beat_features(
     return combined[valid], labels[valid], FEATURE_NAMES
 
 
-# ── Private: single-beat morphology (unchanged from original 20-feature set) ──
+# ── Private: single-beat morphology (waveform-derived features) ──
 
 def _single_beat(beat: np.ndarray) -> np.ndarray:
     n = len(beat)

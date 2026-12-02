@@ -1,8 +1,8 @@
 # ECG Beat Classification
 
-Classifies individual heartbeats from the MIT-BIH Arrhythmia Database using waveform and RR-interval features. Three tree-based models are trained on the same data split to compare classification performance against model size.
+This experiment classifies individual annotated heartbeats from the MIT-BIH Arrhythmia Database. It compares three tree-based models using waveform and RR-interval features under a patient-disjoint train/test split.
 
-The Edge and Tiny models are available as standalone C functions with no Python or ML runtime dependency.
+The Edge and Tiny models are exported as standalone C functions. Their input is a precomputed 24-value feature vector.
 
 ## Quick start
 
@@ -14,17 +14,17 @@ python -m pip install -r requirements.txt
 python main.py
 ```
 
-The dataset is downloaded on the first run. The pipeline saves model metrics, classification reports, plots and C exports in `results/`.
+The first run downloads the required records from PhysioNet. The pipeline writes metrics, classification reports, plots and generated C files to `results/`.
 
 ## Results
 
 Held-out DS2 test set:
 
-| Model | Accuracy | Macro-F1 | Macro-F1 (classes with ≥30 training beats) | Nodes | Cortex-M4 .text |
-|---|---:|---:|---:|---:|---:|
-| Reference | 92.01% | 0.4146 | 0.5183 | 283,328 | - |
-| Edge | 82.95% | 0.4091 | 0.5113 | 3,296 | 4,004 B |
-| Tiny | 70.82% | 0.3242 | 0.4053 | 121 | 300 B |
+| Model | Accuracy | Strict macro-F1 | Macro-F1 (classes with at least 30 training beats) | Nodes | Cortex-M4 `.text` | C export |
+|---|---:|---:|---:|---:|---:|---|
+| Reference | 92.01% | 0.4146 | 0.5183 | 283,328 | - | No |
+| Edge | 82.95% | 0.4091 | 0.5113 | 3,296 | 65,732 B | Yes |
+| Tiny | 70.82% | 0.3242 | 0.4053 | 121 | 2,248 B | Yes |
 
 ![Accuracy and macro-F1 vs model size](results/accuracy_vs_size.png)
 
@@ -40,34 +40,34 @@ Held-out DS2 test set:
 
 ![Confusion matrices for all three classifiers](results/confusion_matrices.png)
 
-Normal beats dominate the dataset. Macro-F1 assigns equal weight to each class, making it useful alongside accuracy. The second macro-F1 column excludes Q, which has only eight training examples.
+Normal beats account for 89.89% of DS1 and 89.03% of DS2. The accuracy figures should be considered alongside macro-F1 and the per-class results. The Q class has eight training examples and seven test examples. The second macro-F1 figure excludes classes with fewer than 30 training examples; the strict score includes all five classes.
 
-The Edge model trades 9.06 percentage points of accuracy for a much smaller tree ensemble. Its strict macro-F1 is within 0.0055 of the Reference model.
+The Edge model trades 9.06 percentage points of accuracy for a smaller tree ensemble. Its strict macro-F1 is 0.0055 below the Reference model. The per-class results show that this trade-off also changes the error profile, particularly for Fusion beats.
 
 [Full metrics (JSON)](results/summary.json) · [Reference report](results/classification_report_reference.txt) · [Edge report](results/classification_report_edge.txt) · [Tiny report](results/classification_report_tiny.txt)
 
 ## Dataset
 
-[MIT-BIH Arrhythmia Database](https://physionet.org/content/mitdb/) (360 Hz), using the five AAMI beat classes and the DS1/DS2 split from de Chazal et al. (2004).
+[MIT-BIH Arrhythmia Database](https://physionet.org/content/mitdb/) sampled at 360 Hz, using the five AAMI beat classes and the DS1/DS2 split described by de Chazal et al. (2004).
 
 - DS1: 22 training records.
 - DS2: 22 held-out test records.
-- Excluded: records 102, 104, 107 and 217.
+- Excluded records: 102, 104, 107 and 217.
 
-The record lists and label mappings are defined in [data_loader.py](data_loader.py). Hyperparameters are fixed before evaluation on DS2.
+The record lists and label mappings are defined in [data_loader.py](data_loader.py). The models are fitted on DS1 and evaluated on DS2.
 
 ## Feature extraction
 
-Each beat is segmented around its R-peak into a one-second window. The pipeline extracts 20 waveform and frequency features and four timing features.
+Each annotated beat is segmented into a one-second window containing 360 samples. The pipeline extracts 20 waveform and frequency features and four RR-interval features.
 
 | Group | Count | Features |
 |---|---:|---|
-| Amplitude | 8 | R, Q and S amplitudes; extrema; peak-to-peak range; R−Q and R−S differences |
-| Statistical | 6 | Mean, standard deviation, energy, skewness, kurtosis, zero-crossing rate |
-| Frequency | 6 | Four FFT band powers, dominant frequency, spectral centroid |
-| Timing | 4 | Previous RR interval, following RR interval, RR ratio, local RR mean |
+| Amplitude | 8 | R, Q and S amplitudes; extrema; peak-to-peak range; R-Q and R-S differences |
+| Statistical | 6 | Mean, standard deviation, energy, skewness, kurtosis and zero-crossing rate |
+| Frequency | 6 | Four FFT band powers, dominant frequency and spectral centroid |
+| Timing | 4 | Previous RR interval, following RR interval, RR ratio and local RR mean |
 
-An RR interval is the time between consecutive R-peaks. Timing helps distinguish beats that look similar but occur early relative to the surrounding rhythm. Computing the following RR interval requires the next R-peak; interval calculations reset at record boundaries.
+The Python waveform segments and feature matrix use float32 values. The generated C interface accepts 24 double-precision inputs. RR features are computed from consecutive annotated R-peaks and reset at record boundaries. The following RR interval requires the next annotated beat.
 
 ![Feature importance from the reference forest](results/feature_importance.png)
 
@@ -75,11 +75,11 @@ See [features.py](features.py) for the extraction implementation and exact featu
 
 ## Models
 
-| Model | Architecture | Target |
+| Model | Architecture | Role |
 |---|---|---|
-| Reference | Random forest, 200 trees | Desktop |
-| Edge | Random forest, 10 trees, max depth 8 | STM32L4 / nRF52840 |
-| Tiny | Decision tree, max depth 6 | ATmega328P |
+| Reference | Random forest, 200 trees | Accuracy reference |
+| Edge | Random forest, 10 trees, maximum depth 8 | Smaller ensemble |
+| Tiny | Decision tree, maximum depth 6 | Compact classifier |
 
 All three classifiers use balanced class weights. The Edge and Tiny models are exported with `m2cgen`.
 
@@ -111,40 +111,29 @@ int main(void) {
             best = i;
     }
 
-    printf("%c\n", classes[best]);
+    printf("%c\\n", classes[best]);
     return 0;
 }
 ```
 
-Compile and run with a text file containing the features of one ECG beat:
+Compile and run with a text file containing the feature vector for one beat:
 
 ```bash
 gcc -std=c99 -O2 infer.c results/ecg_tiny.c -o infer
 ./infer < features.txt
 ```
 
-The input is the extracted feature vector, not raw ECG samples. Use the preprocessing and feature order from [features.py](features.py) and [data_loader.py](data_loader.py):
+The input is the extracted feature vector, not raw ECG samples. Use the preprocessing and feature order from [features.py](features.py) and [data_loader.py](data_loader.py).
 
-```text
-r_amplitude, global_max, global_min, peak_to_peak,
-q_amplitude, s_amplitude, r_minus_q, r_minus_s,
-mean, std, energy, skewness, kurtosis, zero_crossing_rate,
-band_power_0_5hz, band_power_5_15hz, band_power_15_40hz,
-band_power_40_100hz, dominant_frequency, spectral_centroid,
-pre_rr_interval, post_rr_interval, rr_ratio, local_rr_mean
-```
+### Cortex-M4 object-size measurement
 
-Output order: N, S, V, F, Q.
-
-### Cortex-M4 compilation
+The Edge and Tiny `.text` sections measure 65,732 bytes and 2,248 bytes respectively. The build used arm-none-eabi-gcc 14.2.1 with `-mcpu=cortex-m4 -mthumb -std=c99 -O2 -c`. These are unlinked object-file section sizes, not complete firmware sizes. See [arm_text_sizes.txt](results/arm_text_sizes.txt) for the recorded compiler output. Run the measurement script from this directory after installing `arm-none-eabi-gcc` and `arm-none-eabi-size`:
 
 ```bash
-arm-none-eabi-gcc -mcpu=cortex-m4 -mthumb -std=c99 -O2 -c results/ecg_tiny.c
-arm-none-eabi-gcc -mcpu=cortex-m4 -mthumb -std=c99 -O2 -c results/ecg_edge.c
-arm-none-eabi-size ecg_tiny.o ecg_edge.o
+bash measure_arm_text.sh
 ```
 
-The recorded code sizes in the results table measure the classifier object files, excluding ECG acquisition and feature extraction.
+The script prints the compiler version, build flags and `.text` byte count for each tracked C classifier. This is an object-file section measurement, not a linked firmware image size.
 
 ## Tests
 
@@ -153,7 +142,7 @@ python -m pip install -r requirements-dev.txt
 python -m pytest tests/ -v
 ```
 
-The tests use synthetic beats and check dataset separation, RR calculations, feature extraction, model metrics, plotting and C/sklearn prediction parity. GCC is required for the C parity tests.
+The tests use synthetic beats. They check the patient-disjoint record lists, annotation mapping, RR calculations, feature extraction, model reporting, plotting and the C export path. The C parity tests compile generated C with host GCC and compare predicted class labels for ten synthetic test rows per model. They do not validate the tracked DS2-trained C files or a target-device runtime.
 
 ## Files
 
@@ -163,8 +152,10 @@ data_loader.py   MIT-BIH loading, segmentation and RR intervals
 features.py      Feature extraction
 model.py         Classifiers, evaluation and C export
 visualizer.py    Result plots
+measure_arm_text.sh
+                 Cortex-M4 object section measurement
 tests/           Automated tests
-results/         Metrics, plots and C classifiers
+results/         Metrics, plots and generated C
 ```
 
 ## References

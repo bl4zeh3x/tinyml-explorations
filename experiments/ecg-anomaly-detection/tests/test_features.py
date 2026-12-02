@@ -1,4 +1,4 @@
-"""Tests for features.py — extract_beat_features with morphology + RR features."""
+"""Tests for features.py - extract_beat_features with morphology + RR features."""
 
 import sys
 from pathlib import Path
@@ -48,7 +48,7 @@ def test_r_amplitude_is_centre_sample(synthetic_beats_labels):
 
 def test_rr_features_appended_in_correct_position(synthetic_beats_labels):
     """The 4 RR features must land in the last 4 columns, unmodified from
-    what was passed in — features.py must not transform them, only append."""
+    what was passed in - features.py must not transform them, only append."""
     beats, labels, rr = synthetic_beats_labels
     X, y_out, names = extract_beat_features(beats, labels, rr)
 
@@ -68,7 +68,7 @@ def test_deterministic(synthetic_beats_labels):
 
 
 def test_mismatched_row_counts_raises():
-    """beats and rr_features must be row-aligned — a length mismatch is a
+    """beats and rr_features must be row-aligned - a length mismatch is a
     real bug class (e.g. a dropped beat upstream not reflected in both
     arrays) and must fail loudly, not silently misalign."""
     beats = np.zeros((10, 360), dtype=np.float32)

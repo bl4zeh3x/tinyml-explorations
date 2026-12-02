@@ -1,4 +1,4 @@
-"""Tests for visualizer.py — figure generation under the train/test + RR-feature results format."""
+"""Tests for visualizer.py - figure generation under the train/test + RR-feature results format."""
 
 import sys
 from pathlib import Path

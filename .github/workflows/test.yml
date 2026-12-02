@@ -1,5 +1,8 @@
 name: tests
 
+permissions:
+  contents: read
+
 on:
   push:
     paths:
@@ -31,7 +34,31 @@ jobs:
       - name: Run test suite
         run: pytest tests/ -v
 
-      # gcc ships by default on ubuntu-latest runners — required for the
+      # gcc ships by default on ubuntu-latest runners - required for the
       # C-export parity tests in tests/test_c_export_parity.py
       - name: Verify gcc available for C parity tests
         run: gcc --version
+
+  arm-size:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: experiments/ecg-anomaly-detection
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install ARM GCC toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-none-eabi binutils-arm-none-eabi
+
+      - name: Measure Cortex-M4 object text sections
+        run: |
+          set -o pipefail
+          bash ./measure_arm_text.sh | tee /tmp/arm-text-sizes.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arm-text-measurements
+          path: /tmp/arm-text-sizes.txt
+          if-no-files-found: error
