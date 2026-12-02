@@ -1,19 +1,15 @@
 """
-ECG Anomaly Detection — TinyML Experiment
+ECG Beat Classification
 
 Methodology  : Inter-patient evaluation (de Chazal et al. 2004, IEEE TBME)
                Train on DS1 (22 patients), test on DS2 (22 disjoint patients).
-               24 features per beat: 20 morphology/frequency + 4 RR-interval
-               timing (the latter added specifically to give the model a
-               chance at the S class, which morphology alone often cannot
-               distinguish from Normal — see README.md).
-Target deploy: STM32 / Nordic nRF52 / ESP32 (Cortex-M class MCUs)
-
+               24 features per beat: 20 waveform/frequency + 4 RR-interval
+               timing features calculated from annotated R-peaks.
 Run
 ---
     python main.py
 
-First run downloads ~50 MB from PhysioNet (44 records, cached after that).
+The first run downloads the required MIT-BIH records from PhysioNet.
 Results written to results/   Models written to models/
 """
 
@@ -27,14 +23,14 @@ from visualizer  import generate_report
 def main() -> None:
     t0 = time.perf_counter()
 
-    _banner("ECG Anomaly Detection · TinyML Experiment")
+    _banner("ECG Beat Classification")
     _note("Methodology: de Chazal et al. (2004) inter-patient split")
     _note("Train = DS1 (22 patients) · Test = DS2 (22 disjoint patients)")
-    _note("Features: 20 morphology/frequency + 4 RR-interval timing = 24 total")
+    _note("Features: 20 waveform/frequency + 4 RR-interval timing = 24 total")
 
     # ── 1. Data ───────────────────────────────────────────────────────────────
     _step(1, "Loading MIT-BIH inter-patient split from PhysioNet …")
-    _note("First run downloads ~50 MB (44 records) and caches locally")
+    _note("First run downloads the required PhysioNet records and caches them locally")
     beats_train, labels_train, rr_train, beats_test, labels_test, rr_test = load_interpatient_split()
 
     _note(f"DS1 (train): {len(beats_train):,} beats")
@@ -53,7 +49,7 @@ def main() -> None:
 
     # ── 3. Train ──────────────────────────────────────────────────────────────
     _step(3, "Training Reference, Edge, and Tiny models on DS1 …")
-    _note("Evaluating once on DS2 — held-out patients, never seen during training")
+    _note("Evaluating once on DS2 - held-out patients, never seen during training")
     _, results = train_and_evaluate(X_train, y_train, X_test, y_test, feature_names)
 
     # ── 4. Report ─────────────────────────────────────────────────────────────

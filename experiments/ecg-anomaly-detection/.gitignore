@@ -1,7 +1,7 @@
-# Downloaded dataset cache (auto-fetched by wfdb on first run, ~20 MB)
+# Cached MIT-BIH records
 mitdb/
 
-# Trained model binaries — regenerate via `python main.py`, don't version large pickles
+# Generated fitted model files
 models/*.joblib
 
 # Python
@@ -21,14 +21,12 @@ venv/
 *.swp
 *~
 
-# OS
+# Operating systems
 .DS_Store
 Thumbs.db
 
-# Test-only scaffolding — not part of the shipped pipeline
+# Test fixtures
 _test_synthetic_data.py
 parity_data.txt
 
-# NOTE: results/*.png, results/*.c, and results/summary.json are intentionally
-# tracked (NOT ignored) — they are the public-facing evidence of this experiment
-# and what the README links to.
+# Tracked results include plots, reports, C exports and summary.json.

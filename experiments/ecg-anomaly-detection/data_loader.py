@@ -1,26 +1,9 @@
-"""
-MIT-BIH Arrhythmia Database loader — inter-patient protocol + RR-interval timing.
+"""Load the MIT-BIH records and prepare the patient-disjoint ECG split.
 
-Uses the standard DS1/DS2 split from:
-    de Chazal, P., O'Dwyer, M., & Reilly, R. B. (2004). Automatic
-    classification of heartbeats using ECG morphology and heartbeat
-    interval features. IEEE Transactions on Biomedical Engineering,
-    51(7), 1196-1206.
-
-In addition to single-beat morphology, this loader computes RR-interval
-timing features (pre-RR, post-RR, their ratio, and a local rolling mean).
-This matters because supraventricular ectopic (S) beats are frequently
-near-identical to Normal beats in raw morphology — what distinguishes them
-clinically is PREMATURITY, a timing fact a single isolated waveform window
-cannot express. RR features are computed once per record and explicitly
-reset at record boundaries: RR continuity must never bridge two different
-patients' recordings.
-
-Records 102, 104, 107, and 217 are excluded (paced-beat patients) — the
-standard exclusion throughout the inter-patient literature. A direct
-consequence: the Q (unclassifiable) AAMI class, drawn almost entirely from
-paced beats, has near-zero representation under this protocol. This is a
-documented property of the methodology, not a bug — see README.md.
+Beat classes are mapped from the database annotations. RR-interval features
+are computed within each record and reset at record boundaries. The paced-
+beat records excluded by the selected DS1/DS2 protocol contribute most of
+the examples assigned to the Unclassifiable (Q) class.
 """
 
 import wfdb
@@ -44,7 +27,7 @@ DS2_RECORDS: List[str] = [
 PACED_RECORDS_EXCLUDED: List[str] = ["102", "104", "107", "217"]
 
 assert set(DS1_RECORDS) & set(DS2_RECORDS) == set(), \
-    "DS1 and DS2 must never share a patient — that is the entire point of an inter-patient split."
+    "DS1 and DS2 must contain disjoint patient records."
 
 # ── AAMI EC57 beat taxonomy ────────────────────────────────────────────────────
 
@@ -83,8 +66,8 @@ def load_interpatient_split(
 
     Returns
     -------
-    beats_train, labels_train, rr_train : DS1 — training only
-    beats_test,  labels_test,  rr_test  : DS2 — held out, never seen during
+    beats_train, labels_train, rr_train : DS1 - training only
+    beats_test,  labels_test,  rr_test  : DS2 - held out, never seen during
                                            training or model selection
     """
     print(f"      Loading DS1 (train, {len(DS1_RECORDS)} records) …")
@@ -113,14 +96,16 @@ def _load_records(records: List[str], window: int) -> Tuple[np.ndarray, np.ndarr
             record = wfdb.rdrecord(rec_id, pn_dir="mitdb", channels=[0])
             annot = wfdb.rdann(rec_id, "atr", pn_dir="mitdb")
         except Exception as exc:
-            print(f"        ⚠  Skipping {rec_id}: {exc}")
-            continue
+            raise RuntimeError(
+                f"Failed to load required MIT-BIH record {rec_id}; "
+                "the DS1/DS2 evaluation cannot continue with a partial dataset."
+            ) from exc
 
         signal: np.ndarray = record.p_signal[:, 0].astype(np.float32)
 
         # Pass 1: collect ONLY genuine beat annotations, in chronological order.
         # Non-beat markers (rhythm-change '+', signal-quality '~', etc.) are
-        # already excluded by the _TO_AAMI filter — this is what makes
+        # already excluded by the _TO_AAMI filter - this is what makes
         # consecutive entries here represent consecutive real heartbeats,
         # which is required for RR-interval arithmetic to be meaningful.
         valid_peaks: List[int] = []
@@ -154,7 +139,7 @@ def _load_records(records: List[str], window: int) -> Tuple[np.ndarray, np.ndarr
 
     if not beats_out:
         raise RuntimeError(
-            "No beats were loaded. Confirm internet access — "
+            "No beats were loaded. Confirm internet access - "
             "wfdb fetches from physionet.org on first run."
         )
 
@@ -171,7 +156,7 @@ def _compute_rr_features(peaks: List[int], fs: int) -> List:
     chronologically-ordered, single-record list of R-peak sample indices.
 
     Returns a list the same length as `peaks`; entries for the first and
-    last beat are None (pre/post RR undefined at record boundaries — these
+    last beat are None (pre/post RR undefined at record boundaries - these
     beats are dropped by the caller, never carried across to another record).
     """
     n = len(peaks)

@@ -1,9 +1,9 @@
-"""
-Parity tests for the m2cgen C export (24-feature models: 20 morphology + 4 RR).
+"""Host-GCC checks for the C export path using synthetic fixtures.
 
-Compiles the generated C with gcc and verifies predictions from the
-compiled binary EXACTLY match sklearn's predictions on the same rows.
-Requires gcc. Skipped automatically if unavailable.
+Each test trains a model on synthetic beats, exports it to C, compiles the
+generated file with host GCC and compares predicted class labels for ten
+synthetic test rows. These tests do not validate the tracked DS2-trained
+C files or an ARM target build.
 """
 
 import shutil

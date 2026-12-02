@@ -2,9 +2,9 @@
 Visualisation module.
 
 Generates three figures saved to results/:
-  confusion_matrices.png   — confusion matrices for all three models (side by side)
-  feature_importance.png   — top-15 features from the reference model
-  accuracy_vs_size.png     — accuracy and F1 as a function of model node count
+  confusion_matrices.png   - confusion matrices for all three models
+  feature_importance.png   - top 15 features from the reference model
+  accuracy_vs_size.png     - accuracy and F1 by model node count
 """
 
 import numpy as np
@@ -73,7 +73,7 @@ def _plot_confusion_matrices(results: Dict[str, Any], results_dir: Path) -> None
         ax.tick_params(axis="x", rotation=30)
 
     fig.suptitle(
-        "ECG Arrhythmia Classification — Normalised Confusion Matrices\n"
+        "ECG Beat Classification - Normalised Confusion Matrices\n"
         "MIT-BIH Database · AAMI EC57 Classes · Inter-Patient Split (DS1 train → DS2 test)",
         fontsize=12, y=1.02,
     )
@@ -99,8 +99,8 @@ def _plot_feature_importance(ref_results: Dict[str, Any], results_dir: Path) -> 
     ax.set_yticklabels(lbls[::-1], fontsize=9)
     ax.set_xlabel("Mean Decrease in Impurity")
     ax.set_title(
-        "Feature Importance — Reference Model (200-tree RF)\n"
-        "Top 15 of 20 engineered features",
+        "Feature Importance - Reference Model (200-tree RF)\n"
+        "Top 15 of 24 features",
         fontsize=11, fontweight="bold",
     )
     for i, (bar_val, rect) in enumerate(
@@ -156,8 +156,8 @@ def _plot_accuracy_vs_size(results: Dict[str, Any], results_dir: Path) -> None:
         ax2.text(xi, n * 1.1, f"{n:,}", ha="center", fontsize=9)
 
     fig.suptitle(
-        "TinyML Tradeoff — ECG Classifier\n"
-        "Accuracy vs Deployability on Microcontrollers",
+        "Model Comparison - ECG Beat Classifier\n"
+        "Accuracy, Macro-F1 and Node Count",
         fontsize=12, y=1.02,
     )
     plt.tight_layout()

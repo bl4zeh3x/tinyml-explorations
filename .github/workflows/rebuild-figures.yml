@@ -1,0 +1,99 @@
+name: Rebuild ECG result figures
+
+on:
+  pull_request:
+    paths:
+      - "experiments/ecg-anomaly-detection/main.py"
+      - "experiments/ecg-anomaly-detection/data_loader.py"
+      - "experiments/ecg-anomaly-detection/features.py"
+      - "experiments/ecg-anomaly-detection/model.py"
+      - "experiments/ecg-anomaly-detection/visualizer.py"
+      - "paper/paper.tex"
+      - "paper/refs.bib"
+      - ".github/workflows/rebuild-figures.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: experiments/ecg-anomaly-detection
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install experiment dependencies
+        run: pip install -r requirements.txt
+
+      - name: Re-run the recorded DS1/DS2 experiment
+        run: |
+          cp results/summary.json /tmp/expected-summary.json
+          python main.py
+          mkdir -p /tmp/regenerated-figures
+          cp results/*.png /tmp/regenerated-figures/
+
+      - name: Commit figures only when metrics reproduce
+        env:
+          GITHUB_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          if cmp -s results/summary.json /tmp/expected-summary.json; then
+            git restore results
+            cp /tmp/regenerated-figures/*.png results/
+            git add results/*.png
+            if git diff --cached --quiet; then
+              echo "Figures are already current"
+              exit 0
+            fi
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "chore: regenerate ECG result figures"
+            git push origin "HEAD:${GITHUB_HEAD_REF}"
+          else
+            git restore results
+            echo "::warning::The rerun did not reproduce the tracked summary exactly. Existing figures were preserved."
+          fi
+
+  paper:
+    needs: rebuild
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+
+      - name: Install LaTeX packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y texlive-publishers texlive-latex-recommended
+
+      - name: Compile paper and bibliography
+        working-directory: paper
+        run: |
+          pdflatex -interaction=nonstopmode -halt-on-error paper.tex
+          bibtex paper
+          pdflatex -interaction=nonstopmode -halt-on-error paper.tex
+          pdflatex -interaction=nonstopmode -halt-on-error paper.tex
+
+      - name: Commit updated PDF
+        env:
+          GITHUB_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add paper/paper.pdf
+          if git diff --cached --quiet; then
+            echo "paper.pdf is already current"
+            exit 0
+          fi
+          git commit -m "docs: rebuild ECG research paper PDF"
+          git push origin "HEAD:${GITHUB_HEAD_REF}"
